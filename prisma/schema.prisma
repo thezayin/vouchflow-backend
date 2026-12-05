@@ -1,0 +1,231 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Channel {
+  SMS
+  EMAIL
+  BOTH
+}
+
+enum RequestStatus {
+  QUEUED
+  PROCESSING
+  SENT
+  FAILED
+  DEAD_LETTER
+}
+
+enum UserRole {
+  OWNER
+  STAFF
+  SUPER_ADMIN
+}
+
+enum AuthOtpPurpose {
+  SIGNUP_VERIFY
+  LOGIN_VERIFY
+  PASSWORD_RESET
+}
+
+enum SubscriptionPlan {
+  INDIVIDUAL
+  STARTER
+  PRO
+  AGENCY
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+enum SuppressionChannel {
+  SMS
+  EMAIL
+}
+
+enum AccessBlockType {
+  COUNTRY
+  CITY
+  IP
+}
+
+model Business {
+  id                    String               @id @default(uuid())
+  name                  String
+  apiKey                String               @unique @default(dbgenerated("gen_random_uuid()"))
+  webhookSecret         String               @unique @default(uuid())
+  reviewUrl             String
+  defaultChannel        Channel              @default(SMS)
+  cooldownDays          Int                  @default(30)
+  messageTemplate       String               @default("Hi {{name}}, thanks for choosing {{business}}! We'd love your feedback: {{link}}")
+  outboundWebhookUrl    String?
+  outboundWebhookEvents String[]             @default(["review.sent", "review.failed", "review.dead_letter", "customer.opted_out"])
+  isSuspended           Boolean              @default(false)
+  suspendedReason       String?
+  suspendedAt           DateTime?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+
+  users                 User[]
+  subscription          Subscription?
+  customers             Customer[]
+  reviewRequests        ReviewRequest[]
+  activityLogs          ActivityLog[]
+  contactSuppressions   ContactSuppression[]
+}
+
+model Subscription {
+  id                   String             @id @default(uuid())
+  businessId           String             @unique
+  stripeCustomerId     String?            @unique
+  stripeSubscriptionId String?            @unique
+  plan                 SubscriptionPlan   @default(STARTER)
+  status               SubscriptionStatus @default(TRIALING)
+  monthlyLimit         Int                @default(100)
+  usedThisPeriod       Int                @default(0)
+  isCustomLimit        Boolean            @default(false)
+  lastStripeEventAt    DateTime?
+  currentPeriodStart   DateTime           @default(now())
+  currentPeriodEnd     DateTime
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  business             Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  name         String?
+  role         UserRole  @default(OWNER)
+  isVerified   Boolean   @default(false)
+  tokenVersion Int       @default(0)
+  businessId         String?
+  isSuspended        Boolean   @default(false)
+  suspendedReason    String?
+  suspendedAt        DateTime?
+  lastLoginAt        DateTime?
+  lastLoginIp        String?
+  lastLoginCountry   String?
+  lastLoginCity      String?
+  lastLoginUserAgent String?
+  createdAt          DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  business     Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId])
+}
+
+model AuthVerificationCode {
+  id         String         @id @default(uuid())
+  email      String
+  purpose    AuthOtpPurpose
+  codeHash   String
+  attempts   Int            @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime       @default(now())
+
+  @@index([email, purpose, createdAt])
+}
+
+model Customer {
+  id             String          @id @default(uuid())
+  businessId     String
+  name           String?
+  phoneNumber    String?
+  email          String?
+  smsOptedOut    Boolean         @default(false)
+  emailOptedOut  Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @default(now()) @updatedAt
+
+  business       Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  reviewRequests ReviewRequest[]
+
+  @@unique([businessId, phoneNumber])
+  @@unique([businessId, email])
+  @@index([businessId])
+}
+
+model ContactSuppression {
+  id          String             @id @default(uuid())
+  businessId  String
+  channel     SuppressionChannel
+  contactHash String
+  reason      String             @default("OPT_OUT")
+  createdAt   DateTime           @default(now())
+
+  business    Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, channel, contactHash])
+  @@index([businessId])
+}
+
+model ProcessedStripeEvent {
+  id          String   @id
+  eventType   String
+  processedAt DateTime @default(now())
+}
+
+model ReviewRequest {
+  id            String        @id @default(uuid())
+  businessId    String
+  customerId    String
+  channel       Channel
+  status        RequestStatus @default(QUEUED)
+  retryCount    Int           @default(0)
+  smsSentAt     DateTime?
+  emailSentAt   DateTime?
+  scheduledFor  DateTime      @default(now())
+  sentAt        DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  business      Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer      Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  logs          ActivityLog[]
+
+  @@index([businessId, status])
+  @@index([businessId, customerId, createdAt])
+}
+
+model ActivityLog {
+  id              String         @id @default(uuid())
+  businessId      String
+  reviewRequestId String?
+  eventType       String
+  payload         Json?
+  errorMessage    String?
+  createdAt       DateTime       @default(now())
+
+  business        Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  reviewRequest   ReviewRequest? @relation(fields: [reviewRequestId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, eventType, createdAt])
+}
+
+model AccessBlockRule {
+  id               String          @id @default(uuid())
+  type             AccessBlockType
+  value            String
+  countryCode      String?
+  reason           String?
+  createdByAdminId String?
+  expiresAt        DateTime?
+  createdAt        DateTime        @default(now())
+
+  @@unique([type, value])
+  @@index([type, expiresAt])
+}
