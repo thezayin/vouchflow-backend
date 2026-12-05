@@ -1,3 +1,4 @@
+import { getPlatformFeatureFlags } from './shared/ops/opsConfigStore.js';
 import { otelTraceMiddleware } from './api/middlewares/otelTraceMiddleware.js';
 import 'dotenv/config';
 import cors, { CorsOptions } from 'cors';
@@ -150,7 +151,7 @@ const customerController = new CustomerController(dispatchReviewUseCase);
 const complianceController = new ComplianceController();
 
 // 4. Readiness Health Check & Interactive OpenAPI / Swagger Docs
-app.get('/health', async (_req: Request, res: Response) => {
+app.get(['/health', '/api/health'], async (_req: Request, res: Response) => {
   try {
     await prisma.$queryRaw`SELECT 1`;
     const redisPing = await redisConnection.ping();
@@ -160,6 +161,10 @@ app.get('/health', async (_req: Request, res: Response) => {
       dependencies: {
         database: 'up',
         redis: redisPing === 'PONG' ? 'up' : 'degraded',
+      },
+      platform: {
+        maintenanceBanner: getPlatformFeatureFlags().maintenanceBanner,
+        signupsEnabled: getPlatformFeatureFlags().signupsEnabled,
       },
     });
   } catch (err) {
