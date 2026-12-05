@@ -66,7 +66,8 @@ jobs:
           REDIS_URL: redis://localhost:6379
           JWT_SECRET: ci-test-jwt-secret-key
         run: npx vitest run
-publish-image:
+
+  publish-image:
     name: Build & Push Docker Image to GHCR
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
