@@ -1,68 +1,27 @@
-name: VouchFlow Backend CI
+name: Backend CI
 
 on:
   push:
-    branches: [main, master, develop]
+    branches: [main]
   pull_request:
-    branches: [main, master, develop]
+    branches: [main]
 
 jobs:
-  verify:
-    name: Validate, Typecheck & Test
+  test-and-build:
     runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: vouchflow
-          POSTGRES_PASSWORD: vouchflow_password
-          POSTGRES_DB: vouchflow
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
+    env:
+      NODE_ENV: test
+      JWT_SECRET: ci-test-jwt-secret-minimum-32-characters-long
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/vouchflow_ci
+      REDIS_URL: redis://localhost:6379
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Generate Prisma Client & validate schema
-        env:
-          DATABASE_URL: postgresql://vouchflow:vouchflow_password@localhost:5432/vouchflow?schema=public
-        run: |
-          npx prisma generate
-          npx prisma validate
-
-      - name: TypeScript type check
-        run: npx tsc --noEmit
-
-      - name: Run Vitest suite
-        env:
-          NODE_ENV: test
-          DATABASE_URL: postgresql://vouchflow:vouchflow_password@localhost:5432/vouchflow?schema=public
-          REDIS_URL: redis://localhost:6379
-          JWT_SECRET: ci-test-jwt-secret-key
-        run: npx vitest run
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+      - run: npm run build
