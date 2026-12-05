@@ -53,7 +53,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://vouchflow:vouchflow_password@localhost:5432/vouchflow?schema=public
         run: |
-          npx prisma generate && npx prisma migrate deploy
+          npx prisma generate && npx prisma db push --skip-generate
           npx prisma validate
 
       - name: TypeScript type check
