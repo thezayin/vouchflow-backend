@@ -1,4 +1,15 @@
 import {
+  executeRedisCliCommand,
+  getRedisOverviewAndMetrics,
+  getRedisSecurityAndClients,
+  getRedisSlowlog,
+  inspectRedisKey,
+  mutateRedisKey,
+  resetRedisSlowlog,
+  scanRedisKeys,
+  updateRedisEvictionPolicy,
+} from "../../shared/ops/redisControlService.js";
+import {
   cancelPostgresBackend,
   executeAdminSql,
   exportDatabaseSnapshot,
@@ -1833,6 +1844,100 @@ export class AdminController {
         ttlDays: Number(req.body?.ttlDays ?? 7),
       });
       res.status(201).json(issued);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getRedisOverview = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      res.status(200).json(await getRedisOverviewAndMetrics());
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  updateRedisConfig = async (req: Request, res: Response, _next: NextFunction): Promise<void> => {
+    try {
+      const policy = String(req.body?.evictionPolicy ?? "");
+      res.status(200).json(await updateRedisEvictionPolicy(policy));
+    } catch (err) {
+      res.status(400).json({
+        error: "REDIS_CONFIG_ERROR",
+        message: err instanceof Error ? err.message : "Failed to update Redis config",
+      });
+    }
+  };
+
+  getRedisSlowlog = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const limit = Number(req.query.limit ?? 25);
+      res.status(200).json(await getRedisSlowlog(limit));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  resetRedisSlowlog = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      res.status(200).json(await resetRedisSlowlog());
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  scanRedisKeys = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const pattern = typeof req.query.pattern === "string" ? req.query.pattern : "*";
+      const limit = Number(req.query.limit ?? 60);
+      res.status(200).json(await scanRedisKeys(pattern, limit));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  inspectRedisKey = async (req: Request, res: Response, _next: NextFunction): Promise<void> => {
+    try {
+      const key = String(req.body?.key ?? "");
+      res.status(200).json(await inspectRedisKey(key));
+    } catch (err) {
+      res.status(400).json({
+        error: "REDIS_KEY_ERROR",
+        message: err instanceof Error ? err.message : "Failed to inspect Redis key",
+      });
+    }
+  };
+
+  mutateRedisKey = async (req: Request, res: Response, _next: NextFunction): Promise<void> => {
+    try {
+      const key = String(req.body?.key ?? "");
+      const action = String(req.body?.action ?? "") as "DEL" | "EXPIRE" | "PERSIST";
+      const ttlSeconds = req.body?.ttlSeconds !== undefined ? Number(req.body.ttlSeconds) : undefined;
+      res.status(200).json(await mutateRedisKey({ key, action, ttlSeconds }));
+    } catch (err) {
+      res.status(400).json({
+        error: "REDIS_MUTATE_ERROR",
+        message: err instanceof Error ? err.message : "Failed to mutate Redis key",
+      });
+    }
+  };
+
+  executeRedisCli = async (req: Request, res: Response, _next: NextFunction): Promise<void> => {
+    try {
+      const command = String(req.body?.command ?? "");
+      const allowWrite = Boolean(req.body?.allowWrite);
+      res.status(200).json(await executeRedisCliCommand({ command, allowWrite }));
+    } catch (err) {
+      res.status(400).json({
+        error: "REDIS_CLI_ERROR",
+        message: err instanceof Error ? err.message : "Failed to execute Redis command",
+      });
+    }
+  };
+
+  getRedisSecurity = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      res.status(200).json(await getRedisSecurityAndClients());
     } catch (err) {
       next(err);
     }
