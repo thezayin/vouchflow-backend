@@ -237,6 +237,17 @@ export function createReviewRouter(
   router.patch("/admin/db/masking", requireJwtAuth, requireSuperAdmin, adminController.updatePostgresMasking);
   router.post("/admin/db/data-api/tokens", requireJwtAuth, requireSuperAdmin, adminController.createPostgresDataApiToken);
 
+  // Redis Cloud & Insight Control Plane (Phase 3)
+  router.get("/admin/redis/overview", requireJwtAuth, requireSuperAdmin, adminController.getRedisOverview);
+  router.patch("/admin/redis/config", requireJwtAuth, requireSuperAdmin, adminController.updateRedisConfig);
+  router.get("/admin/redis/slowlog", requireJwtAuth, requireSuperAdmin, adminController.getRedisSlowlog);
+  router.post("/admin/redis/slowlog/reset", requireJwtAuth, requireSuperAdmin, adminController.resetRedisSlowlog);
+  router.get("/admin/redis/keys", requireJwtAuth, requireSuperAdmin, adminController.scanRedisKeys);
+  router.post("/admin/redis/keys/inspect", requireJwtAuth, requireSuperAdmin, adminController.inspectRedisKey);
+  router.post("/admin/redis/keys/mutate", requireJwtAuth, requireSuperAdmin, adminController.mutateRedisKey);
+  router.post("/admin/redis/cli", requireJwtAuth, requireSuperAdmin, adminController.executeRedisCli);
+  router.get("/admin/redis/security", requireJwtAuth, requireSuperAdmin, adminController.getRedisSecurity);
+
   // Super-Admin Direct Tenant Provisioning
   router.post(
     '/businesses',
