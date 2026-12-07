@@ -225,6 +225,18 @@ export function createReviewRouter(
     adminController.getObservabilityStatus
   );
 
+  // Postgres Control Plane (Phase 2)
+  router.get("/admin/db/monitoring", requireJwtAuth, requireSuperAdmin, adminController.getPostgresMonitoring);
+  router.post("/admin/db/queries/:pid/cancel", requireJwtAuth, requireSuperAdmin, adminController.cancelPostgresQuery);
+  router.post("/admin/db/sql", requireJwtAuth, requireSuperAdmin, adminController.executePostgresSql);
+  router.post("/admin/db/snapshots/export", requireJwtAuth, requireSuperAdmin, adminController.exportPostgresSnapshot);
+  router.post("/admin/db/maintenance", requireJwtAuth, requireSuperAdmin, adminController.runPostgresMaintenance);
+  router.get("/admin/db/schemas", requireJwtAuth, requireSuperAdmin, adminController.getPostgresSchemas);
+  router.get("/admin/db/roles", requireJwtAuth, requireSuperAdmin, adminController.getPostgresRoles);
+  router.get("/admin/db/config", requireJwtAuth, requireSuperAdmin, adminController.getPostgresConfig);
+  router.patch("/admin/db/masking", requireJwtAuth, requireSuperAdmin, adminController.updatePostgresMasking);
+  router.post("/admin/db/data-api/tokens", requireJwtAuth, requireSuperAdmin, adminController.createPostgresDataApiToken);
+
   // Super-Admin Direct Tenant Provisioning
   router.post(
     '/businesses',
