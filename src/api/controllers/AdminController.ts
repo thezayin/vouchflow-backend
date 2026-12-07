@@ -1,3 +1,15 @@
+import {
+  cancelPostgresBackend,
+  executeAdminSql,
+  exportDatabaseSnapshot,
+  getDataApiAndMaskingConfig,
+  getDatabaseRoles,
+  getPostgresMonitoring,
+  getSchemasAndMigrations,
+  issueScopedDataToken,
+  runDatabaseMaintenance,
+  updateDataMaskingConfig,
+} from "../../shared/ops/postgresControlService.js";
 import { getPlatformFeatureFlags, getReviewQueueStats, runReviewQueueAction, updatePlatformFeatureFlags } from '../../shared/ops/opsConfigStore.js';
 import { PLAN_CATALOG } from '../../shared/billing/planConfig.js';
 import { listRuntimeErrors } from '../../shared/errors/runtimeErrorStore.js';
@@ -1708,6 +1720,119 @@ export class AdminController {
           },
         },
       });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getPostgresMonitoring = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const windowParam = typeof req.query.window === "string" ? req.query.window : "1h";
+      const data = await getPostgresMonitoring(windowParam);
+      res.status(200).json(data);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  cancelPostgresQuery = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const adminUser = res.locals.user as JwtUserPayload | undefined;
+      const pid = Number(req.params.pid);
+      const terminate = Boolean(req.body?.terminate);
+      const result = await cancelPostgresBackend(pid, terminate, adminUser?.email ?? "super-admin");
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  executePostgresSql = async (req: Request, res: Response, _next: NextFunction): Promise<void> => {
+    try {
+      const sql = String(req.body?.sql ?? "");
+      const allowWrite = Boolean(req.body?.allowWrite);
+      const explain = Boolean(req.body?.explain);
+      const result = await executeAdminSql({ sql, allowWrite, explain });
+      res.status(200).json(result);
+    } catch (err) {
+      res.status(400).json({
+        error: "SQL_EXECUTION_ERROR",
+        message: err instanceof Error ? err.message : "Failed to execute SQL query",
+      });
+    }
+  };
+
+  exportPostgresSnapshot = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const tables = Array.isArray(req.body?.tables) ? req.body.tables.map(String) : undefined;
+      const maskPii = req.body?.maskPii !== false;
+      const snapshot = await exportDatabaseSnapshot({ tables, maskPii });
+      res.status(200).json(snapshot);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  runPostgresMaintenance = async (req: Request, res: Response, _next: NextFunction): Promise<void> => {
+    try {
+      const adminUser = res.locals.user as JwtUserPayload | undefined;
+      const action = req.body?.action === "ANALYZE" ? "ANALYZE" : "VACUUM_ANALYZE";
+      const tableName = typeof req.body?.tableName === "string" && req.body.tableName ? req.body.tableName : undefined;
+      const record = await runDatabaseMaintenance(action, tableName, adminUser?.email ?? "super-admin");
+      res.status(200).json({ operation: record });
+    } catch (err) {
+      res.status(400).json({
+        error: "MAINTENANCE_ERROR",
+        message: err instanceof Error ? err.message : "Maintenance operation failed",
+      });
+    }
+  };
+
+  getPostgresSchemas = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      res.status(200).json(await getSchemasAndMigrations());
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getPostgresRoles = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      res.status(200).json(await getDatabaseRoles());
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getPostgresConfig = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      res.status(200).json(getDataApiAndMaskingConfig());
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  updatePostgresMasking = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const updated = updateDataMaskingConfig({
+        dataApiEnabled: typeof req.body?.dataApiEnabled === "boolean" ? req.body.dataApiEnabled : undefined,
+        rules: Array.isArray(req.body?.rules) ? req.body.rules : undefined,
+      });
+      res.status(200).json(updated);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  createPostgresDataApiToken = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const issued = issueScopedDataToken({
+        label: String(req.body?.label ?? "Scoped Reader"),
+        allowedTables: Array.isArray(req.body?.allowedTables) ? req.body.allowedTables.map(String) : [],
+        readOnly: req.body?.readOnly !== false,
+        ttlDays: Number(req.body?.ttlDays ?? 7),
+      });
+      res.status(201).json(issued);
     } catch (err) {
       next(err);
     }
