@@ -13,6 +13,7 @@ function buildRedisOptions() {
         ...(parsed.password ? { password: decodeURIComponent(parsed.password) } : {}),
         ...(parsed.username ? { username: decodeURIComponent(parsed.username) } : {}),
         maxRetriesPerRequest: null,
+        ...(parsed.protocol === 'rediss:' ? { tls: {} } : {}),
       };
     } catch {
       // Fall back to host/port env vars if REDIS_URL is not a standard URL
