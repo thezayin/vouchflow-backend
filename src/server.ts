@@ -76,6 +76,8 @@ const corsOptions: CorsOptions = {
     'x-api-key',
     'x-webhook-secret',
     'idempotency-key',
+    'traceparent',
+    'tracestate',
   ],
   exposedHeaders: ['x-request-id'],
   credentials: true,
